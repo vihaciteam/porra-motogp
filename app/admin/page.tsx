@@ -3,9 +3,11 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/utils/supabase/client";
 import { PILOTOS, nombrePiloto } from "@/lib/pilotos";
-import { gpActual } from "@/lib/calendario";
+import { gpActual, CALENDARIO } from "@/lib/calendario";
 import { PUNTOS } from "@/lib/puntuacion";
 import { ADMIN_EMAIL } from "@/lib/config";
+
+const GPS_APP = CALENDARIO.filter((gp) => !gp.esHistorico);
 
 /* Convierte un timestamptz UTC de la BD al formato local que acepta
    <input type="datetime-local">. Usa los métodos locales del navegador
@@ -63,7 +65,10 @@ function PilotoSelect({
 }
 
 export default function AdminPage() {
-  const [GP] = useState(() => gpActual());
+  const [gpId, setGpId] = useState<string>(
+    () => gpActual()?.id ?? GPS_APP.at(-1)?.id ?? ""
+  );
+  const GP = GPS_APP.find((g) => g.id === gpId) ?? null;
   const [email, setEmail]     = useState<string | null>(null);
   const [cargando, setCargando] = useState(true);
 
@@ -114,6 +119,12 @@ export default function AdminPage() {
       setEmail(user?.email ?? null);
 
       if (user?.email === ADMIN_EMAIL && GP) {
+        // Resetear campos al cambiar de GP
+        setPole(null); setSprintP1(null); setSprintP2(null); setSprintP3(null);
+        setCarreraP1(null); setCarreraP2(null); setCarreraP3(null); setVueltaRapida(null);
+        setMoto3Winner(""); setMoto2Winner("");
+        setCierrePole(""); setCierreSabado(""); setCierreDomingo(""); setCierreEspecial("");
+
         const [{ data: cierres }, { data: resultado }] = await Promise.all([
           supabase.from("cierres").select("*").eq("carrera_id", GP.id).maybeSingle(),
           supabase.from("resultados").select("*").eq("carrera_id", GP.id).maybeSingle(),
@@ -152,7 +163,7 @@ export default function AdminPage() {
       setCargando(false);
     }
     cargar();
-  }, []);
+  }, [gpId]);
 
   async function agregarPodcast(e: React.FormEvent) {
     e.preventDefault();
@@ -248,7 +259,7 @@ export default function AdminPage() {
   );
   if (!GP) return (
     <div className="flex flex-1 items-center justify-center text-zinc-400 px-4">
-      No hay más GPs en el calendario.
+      No se encontró el GP seleccionado.
     </div>
   );
 
@@ -256,10 +267,21 @@ export default function AdminPage() {
     <div className="flex flex-col flex-1 max-w-2xl mx-auto w-full">
 
       {/* Cabecera oscura */}
-      <div className="bg-black text-white px-4 py-8 sm:px-6">
+      <div className="bg-black text-white px-4 py-8 sm:px-6 flex flex-col gap-3">
         <span className="text-red-500 text-xs font-black uppercase tracking-[0.25em]">Panel de Administrador</span>
-        <h1 className="text-3xl font-black mt-1">{GP.nombre}</h1>
-        <p className="text-zinc-500 text-sm mt-1">{GP.circuito}</p>
+        <select
+          value={gpId}
+          onChange={(e) => setGpId(e.target.value)}
+          className="bg-zinc-900 text-white border border-zinc-700 rounded-xl px-4 py-2.5 text-sm font-bold focus:outline-none focus:border-red-500 transition-colors max-w-xs"
+        >
+          {GPS_APP.map((g) => (
+            <option key={g.id} value={g.id}>{g.nombre}</option>
+          ))}
+        </select>
+        <div>
+          <h1 className="text-3xl font-black">{GP.nombre}</h1>
+          <p className="text-zinc-500 text-sm mt-1">{GP.circuito}</p>
+        </div>
       </div>
 
       <div className="px-4 sm:px-6 py-6 flex flex-col gap-8">
